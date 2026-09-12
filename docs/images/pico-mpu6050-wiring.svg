@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">Raspberry Pi PicoとMPU-6050の配線図</title>
+  <desc id="desc">MPU-6050のVCCをPicoの3V3 OUT物理ピン36、GNDを物理ピン38、SDAをGP4物理ピン6、SCLをGP5物理ピン7へ接続する。</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#000" flood-opacity=".18"/>
+    </filter>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#e53935"/></marker>
+    <marker id="arrow-dark" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#263238"/></marker>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#1e88e5"/></marker>
+    <marker id="arrow-yellow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#f9a825"/></marker>
+  </defs>
+
+  <rect width="1200" height="700" fill="#f5f7fa"/>
+  <text x="600" y="54" text-anchor="middle" font-family="Yu Gothic, Meiryo, sans-serif" font-size="30" font-weight="700" fill="#17212b">Raspberry Pi Pico + MPU-6050 配線図</text>
+  <text x="600" y="88" text-anchor="middle" font-family="Yu Gothic, Meiryo, sans-serif" font-size="17" fill="#52606d">USBコネクターを上に向けたPicoの物理ピン番号</text>
+
+  <!-- MPU-6050 module -->
+  <g filter="url(#shadow)">
+    <rect x="70" y="160" width="330" height="390" rx="20" fill="#1976d2"/>
+    <circle cx="105" cy="195" r="11" fill="#d9e2ec"/>
+    <circle cx="365" cy="195" r="11" fill="#d9e2ec"/>
+    <circle cx="105" cy="515" r="11" fill="#d9e2ec"/>
+    <circle cx="365" cy="515" r="11" fill="#d9e2ec"/>
+    <rect x="145" y="280" width="150" height="125" rx="8" fill="#243447"/>
+    <text x="220" y="338" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#fff">MPU-6050</text>
+    <text x="220" y="370" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" fill="#b3e5fc">GY-521</text>
+  </g>
+  <text x="235" y="135" text-anchor="middle" font-family="Yu Gothic, Meiryo, sans-serif" font-size="24" font-weight="700" fill="#17212b">加速度センサー</text>
+
+  <!-- Module connector -->
+  <g font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#fff">
+    <circle cx="385" cy="230" r="10" fill="#ffd54f"/><text x="345" y="236" text-anchor="end">VCC</text>
+    <circle cx="385" cy="290" r="10" fill="#ffd54f"/><text x="345" y="296" text-anchor="end">GND</text>
+    <circle cx="385" cy="350" r="10" fill="#ffd54f"/><text x="345" y="356" text-anchor="end">SCL</text>
+    <circle cx="385" cy="410" r="10" fill="#ffd54f"/><text x="345" y="416" text-anchor="end">SDA</text>
+    <circle cx="385" cy="470" r="8" fill="#90a4ae"/><text x="345" y="476" text-anchor="end" fill="#bbdefb">未接続</text>
+  </g>
+
+  <!-- Raspberry Pi Pico -->
+  <g filter="url(#shadow)">
+    <rect x="790" y="125" width="330" height="485" rx="28" fill="#2e7d6f"/>
+    <rect x="895" y="105" width="120" height="70" rx="10" fill="#c8d1d8"/>
+    <rect x="920" y="111" width="70" height="30" rx="5" fill="#596773"/>
+    <rect x="870" y="285" width="170" height="155" rx="9" fill="#263238"/>
+    <text x="955" y="350" text-anchor="middle" font-family="Arial, sans-serif" font-size="27" font-weight="700" fill="#fff">RP2040</text>
+    <text x="955" y="385" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" fill="#b2dfdb">Raspberry Pi Pico</text>
+  </g>
+  <text x="955" y="88" text-anchor="middle" font-family="Yu Gothic, Meiryo, sans-serif" font-size="24" font-weight="700" fill="#17212b">USBコネクター側</text>
+
+  <!-- Pico pins: left 6/7 and right 36/38 -->
+  <g font-family="Yu Gothic, Meiryo, sans-serif" font-size="17" font-weight="700">
+    <circle cx="805" cy="250" r="10" fill="#ffd54f"/><text x="825" y="256" fill="#fff">6: GP4 / SDA</text>
+    <circle cx="805" cy="310" r="10" fill="#ffd54f"/><text x="825" y="316" fill="#fff">7: GP5 / SCL</text>
+    <circle cx="1105" cy="230" r="10" fill="#ffd54f"/><text x="1083" y="236" text-anchor="end" fill="#fff">36: 3V3(OUT)</text>
+    <circle cx="1105" cy="290" r="10" fill="#ffd54f"/><text x="1083" y="296" text-anchor="end" fill="#fff">38: GND</text>
+  </g>
+
+  <!-- Wires, routed separately -->
+  <path d="M395 230 C560 230, 610 150, 700 150 S760 230, 1094 230" fill="none" stroke="#e53935" stroke-width="8" marker-end="url(#arrow-red)"/>
+  <path d="M395 290 C555 290, 620 205, 705 205 S775 290, 1094 290" fill="none" stroke="#263238" stroke-width="8" marker-end="url(#arrow-dark)"/>
+  <path d="M395 350 C540 350, 625 470, 700 470 S735 310, 794 310" fill="none" stroke="#f9a825" stroke-width="8" marker-end="url(#arrow-yellow)"/>
+  <path d="M395 410 C545 410, 605 530, 700 530 S735 250, 794 250" fill="none" stroke="#1e88e5" stroke-width="8" marker-end="url(#arrow-blue)"/>
+
+  <!-- Wire labels -->
+  <g font-family="Yu Gothic, Meiryo, sans-serif" font-size="18" font-weight="700">
+    <rect x="530" y="116" width="152" height="34" rx="17" fill="#fff"/><text x="606" y="139" text-anchor="middle" fill="#e53935">3.3V 電源</text>
+    <rect x="530" y="178" width="152" height="34" rx="17" fill="#fff"/><text x="606" y="201" text-anchor="middle" fill="#263238">GND</text>
+    <rect x="520" y="452" width="172" height="34" rx="17" fill="#fff"/><text x="606" y="475" text-anchor="middle" fill="#b77900">I²C SCL</text>
+    <rect x="520" y="513" width="172" height="34" rx="17" fill="#fff"/><text x="606" y="536" text-anchor="middle" fill="#1e88e5">I²C SDA</text>
+  </g>
+
+  <rect x="150" y="625" width="900" height="50" rx="12" fill="#fff3cd" stroke="#e0a800" stroke-width="2"/>
+  <text x="600" y="657" text-anchor="middle" font-family="Yu Gothic, Meiryo, sans-serif" font-size="19" font-weight="700" fill="#6d5200">注意：VCCはVBUS（5V）ではなく、必ず 3V3(OUT)・物理ピン36へ接続</text>
+</svg>

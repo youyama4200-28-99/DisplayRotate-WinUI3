@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test
+        run: dotnet run --project tests/DisplayRotate.Tests/DisplayRotate.Tests.csproj -c Release
+
+      - name: Publish
+        run: >-
+          dotnet publish src/DisplayRotate/DisplayRotate.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None
+          -o artifacts/publish
+
+      - name: Publish WinUI 3 executable
+        shell: pwsh
+        run: ./scripts/build-winui.ps1
+
+      - name: Create SHA-256 file
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash artifacts/publish/DisplayRotate.exe -Algorithm SHA256).Hash
+          "$hash  DisplayRotate.exe" | Set-Content artifacts/publish/DisplayRotate.exe.sha256
+          $winuiHash = (Get-FileHash artifacts/publish-winui/DisplayRotate.WinUI.exe -Algorithm SHA256).Hash
+          "$winuiHash  DisplayRotate.WinUI.exe" | Set-Content artifacts/publish-winui/DisplayRotate.WinUI.exe.sha256
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create $env:GITHUB_REF_NAME
+          artifacts/publish/DisplayRotate.exe
+          artifacts/publish/DisplayRotate.exe.sha256
+          artifacts/publish-winui/DisplayRotate.WinUI.exe
+          artifacts/publish-winui/DisplayRotate.WinUI.exe.sha256
+          --title "DisplayRotate $env:GITHUB_REF_NAME"
+          --generate-notes

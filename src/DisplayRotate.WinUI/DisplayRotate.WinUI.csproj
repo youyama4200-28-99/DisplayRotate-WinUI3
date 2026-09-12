@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);DISPLAYROTATE_CORE</DefineConstants>
+    <ApplicationManifest>../DisplayRotate/app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../assets/DisplayRotate.ico</ApplicationIcon>
+    <AssemblyName>DisplayRotate.WinUI</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.Windows.Forms.Keys" Alias="Keys" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260710003" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.11" />
+    <Compile Include="../DisplayRotate/Program.cs" Link="Core/DisplayRotation.cs" />
+    <Compile Include="../DisplayRotate/InteractionState.cs" Link="Core/InteractionState.cs" />
+    <Compile Include="../DisplayRotate/SensorAutoRotation.cs" Link="Core/SensorAutoRotation.cs" />
+    <Content Include="../../assets/DisplayRotate.ico" Link="DisplayRotate.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

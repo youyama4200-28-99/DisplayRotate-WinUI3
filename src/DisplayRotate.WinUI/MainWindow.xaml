@@ -1,0 +1,87 @@
+<Window x:Class="DisplayRotate.Modern.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="DisplayRotate">
+ <Grid x:Name="Root" RequestedTheme="Default" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <InfoBar x:Name="NoticeBar" Margin="16,12" IsOpen="{Binding HasNotice}" IsClosable="False" Message="{Binding Notice}">
+   <InfoBar.ActionButton><Button Content="閉じる" Command="{Binding ClearNoticeCommand}"/></InfoBar.ActionButton>
+  </InfoBar>
+  <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="LeftCompact" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigate">
+   <NavigationView.MenuItems>
+    <NavigationViewItem Content="画面を回転" Tag="quick" Icon="Rotate" IsSelected="True"/>
+    <NavigationViewItem Content="自動回転" Tag="sensor" Icon="Sync"/>
+    <NavigationViewItem Content="ショートカット" Tag="keys" Icon="Edit"/>
+    <NavigationViewItem Content="一般" Tag="general" Icon="Setting"/>
+   </NavigationView.MenuItems>
+   <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+    <StackPanel Spacing="20" Padding="24" MaxWidth="780" HorizontalAlignment="Stretch">
+     <TextBlock Text="DisplayRotate" Style="{ThemeResource TitleTextBlockStyle}"/>
+     <TextBlock Text="{Binding Status}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Target}" TextWrapping="Wrap"/>
+     <StackPanel x:Name="QuickPage" Spacing="16">
+      <ComboBox Header="操作する画面" PlaceholderText="画面を選択してください" ItemsSource="{Binding Monitors}" SelectedItem="{Binding SelectedMonitor, Mode=TwoWay}" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+      <Button Content="画面番号を表示" Command="{Binding IdentifyCommand}" MinHeight="40"/>
+      <Grid ColumnSpacing="12" RowSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+       <Button Content="横 0°" Command="{Binding RotateCommand}" CommandParameter="0" HorizontalAlignment="Stretch" MinHeight="56" Style="{StaticResource AccentButtonStyle}"/>
+       <Button Grid.Column="1" Content="縦 90°" Command="{Binding RotateCommand}" CommandParameter="1" HorizontalAlignment="Stretch" MinHeight="56"/>
+       <Button Grid.Row="1" Content="横 180°" Command="{Binding RotateCommand}" CommandParameter="2" HorizontalAlignment="Stretch" MinHeight="56"/>
+       <Button Grid.Row="1" Grid.Column="1" Content="縦 270°" Command="{Binding RotateCommand}" CommandParameter="3" HorizontalAlignment="Stretch" MinHeight="56"/>
+      </Grid>
+      <Button Content="{Binding PauseText}" Command="{Binding PauseCommand}" MinHeight="40"/>
+      <Button Content="今すぐ自動回転に戻す" Command="{Binding ResumeCommand}" MinHeight="40"/>
+      <TextBlock Text="ボタンは選択した画面、ショートカットはマウスポインターがある画面を回転します。" TextWrapping="Wrap"/>
+     </StackPanel>
+     <StackPanel x:Name="SensorPage" Visibility="Collapsed" Spacing="16">
+      <ToggleSwitch Header="自動回転（即時保存）" IsOn="{Binding AutoEnabled, Mode=TwoWay}" OnContent="有効" OffContent="無効"/>
+      <TextBlock Text="{Binding Connection}" TextWrapping="Wrap"/>
+      <Button Content="対象画面の選択・校正" Command="{Binding CalibrateCommand}" Style="{StaticResource AccentButtonStyle}" MinHeight="44"/>
+      <TextBlock Text="対象を選択 → 横向きで静止 → 物理的に右へ90°回転 → 確認して保存" TextWrapping="Wrap"/>
+      <Expander x:Name="SensorDetails" Header="接続・動作の詳細" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+       <StackPanel Spacing="14">
+        <ToggleSwitch Header="識別パケット対応Picoを自動検出" IsOn="{Binding AutoDetect, Mode=TwoWay}"/>
+        <TextBlock Text="旧Picoファームウェア・WitMotionは手動接続を選択してください。" TextWrapping="Wrap"/>
+        <ComboBox Header="COMポート" ItemsSource="{Binding Ports}" SelectedItem="{Binding Port, Mode=TwoWay}" IsEnabled="{Binding ManualConnection}" HorizontalAlignment="Stretch"/>
+        <Button Content="ポートを更新" Command="{Binding RefreshPortsCommand}"/>
+        <NumberBox Header="通信速度 (bps)" Value="{Binding Baud, Mode=TwoWay}" Minimum="4800" Maximum="230400" IsEnabled="{Binding ManualConnection}" SpinButtonPlacementMode="Compact"/>
+        <NumberBox Header="安定待ち (ms)" Value="{Binding Stable, Mode=TwoWay}" Minimum="250" Maximum="5000" SmallChange="250" SpinButtonPlacementMode="Compact"/>
+        <NumberBox Header="手動操作を優先する時間 (秒)" Value="{Binding Cooldown, Mode=TwoWay}" Minimum="0" Maximum="300" SpinButtonPlacementMode="Compact"/>
+        <CheckBox Content="スリープ・表示構成変更後に向きを復元" IsChecked="{Binding Restore, Mode=TwoWay}"/>
+        <Button Content="接続・動作設定を適用" Command="{Binding ApplySensorCommand}" Style="{StaticResource AccentButtonStyle}"/>
+        <Button Content="編集を取り消す" Command="{Binding ReloadSensorCommand}"/>
+        <TextBlock Text="{Binding Diagnostics}" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+     <StackPanel x:Name="KeysPage" Visibility="Collapsed" Spacing="16">
+      <TextBlock Text="変更後に［ショートカットを適用］を押してください。" TextWrapping="Wrap"/>
+      <ItemsControl ItemsSource="{Binding Shortcuts}">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Grid Margin="0,6" ColumnSpacing="12">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Direction}" VerticalAlignment="Center"/>
+         <TextBlock Grid.Column="1" Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+         <Button Grid.Column="2" Content="変更" Command="{Binding EditCommand}" MinHeight="44"/>
+        </Grid>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Content="ショートカットを適用" Command="{Binding ApplyKeysCommand}" Style="{StaticResource AccentButtonStyle}"/>
+      <Button Content="編集を取り消す" Command="{Binding ReloadKeysCommand}"/>
+     </StackPanel>
+     <StackPanel x:Name="GeneralPage" Visibility="Collapsed" Spacing="16">
+      <ToggleSwitch Header="Windowsログオン時に起動（即時反映）" IsOn="{Binding Startup, Mode=TwoWay}"/>
+      <TextBlock Text="配色はWindowsのアプリモード・アクセントカラー・コントラストテーマに自動追従します。" TextWrapping="Wrap"/>
+      <TextBlock Text="×で通知領域へ格納します。通知領域アイコンをクリックすると画面を開きます。終了には下のボタンを使ってください。" TextWrapping="Wrap"/>
+      <TextBlock Text="WinUI 3 / CommunityToolkit.Mvvm&#x0a;設定はユーザーのAppDataに保存します。外部通信・テレメトリはありません。" TextWrapping="Wrap"/>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Content="通知領域へ閉じる" Click="HideToTray" MinHeight="40"/>
+      <Button Content="終了" Click="ExitApp" MinHeight="40"/>
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </NavigationView>
+ </Grid>
+</Window>

@@ -1,0 +1,33 @@
+# Build outputs
+bin/
+obj/
+artifacts/
+publish/
+
+# Visual Studio / VS Code / Rider
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test and coverage outputs
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local settings and packages
+*.nupkg
+*.snupkg
+NuGet.Config
+
+# Local image-generation intermediates
+work-icon-*.png
