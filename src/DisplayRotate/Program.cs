@@ -103,14 +103,14 @@ internal static class DisplayRotation
         return Rotate(info, orientation, point);
     }
 
-    public static Result RotateDevice(string deviceName, int orientation)
+    public static Result RotateDevice(string deviceName, int orientation, bool preserveCursor = true)
     {
         if (orientation is < 0 or > 3) return new(false, "無効な回転方向です。");
         if (!CursorPositionRestorer.TryGetMonitorInfo(deviceName, out var info)) return new(false, "自動回転の対象ディスプレイが見つかりませんでした。");
         Native.GetCursorPos(out var point);
         var cursorMonitor = Native.MonitorFromPoint(point, Native.MONITOR_DEFAULTTOPRIMARY);
         var cursorInfo = new Native.MONITORINFOEX { cbSize = Marshal.SizeOf<Native.MONITORINFOEX>() };
-        Native.POINT? cursorToRestore = cursorMonitor != IntPtr.Zero && Native.GetMonitorInfo(cursorMonitor, ref cursorInfo) &&
+        Native.POINT? cursorToRestore = preserveCursor && cursorMonitor != IntPtr.Zero && Native.GetMonitorInfo(cursorMonitor, ref cursorInfo) &&
             string.Equals(cursorInfo.szDevice, deviceName, StringComparison.OrdinalIgnoreCase) ? point : null;
         return Rotate(info, orientation, cursorToRestore);
     }
@@ -127,7 +127,10 @@ internal static class DisplayRotation
 
     static Result Rotate(Native.MONITORINFOEX info, int orientation, Native.POINT? cursorToRestore)
     {
-
+        // Reconnect/resume may request an already-applied orientation. Do not
+        // reconfigure the display or move the cursor in that case.
+        if (DisplayConfigRotation.TryGetRotation(info.szDevice, out uint current, out _) &&
+            DisplayConfigRotation.IsExpectedRotation(current, orientation)) return new(true, "指定の向きになっています。");
         // Windows 10/11 WDDM path (preferred, including current NVIDIA drivers).
         var modern = DisplayConfigRotation.Set(info.szDevice, orientation, apply: true);
         if (modern.Success)

@@ -166,5 +166,6 @@ else
 
 InteractionTests.Run(Check);
 ModernViewModelTests.Run(Check);
+HotplugTests.Run(Check);
 if (args.Contains("--ui-smoke")) UiSmokeTests.Run(Check);
 Console.WriteLine($"ALL PASSED: {passed}");

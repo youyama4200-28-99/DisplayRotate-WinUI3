@@ -1,5 +1,7 @@
 # Raspberry Pi Pico + MPU-6050 導入ガイド
 
+2026-09-12: [ホットプラグ・HID無効化の更新手順](PICO_HOTPLUG_2026-09-12.md)を追加。boot.pyとcode.pyを更新後、USBを抜き差ししてください。
+
 ## 必要なもの
 
 - Raspberry Pi Pico / Pico H / Pico W / Pico WHのいずれか

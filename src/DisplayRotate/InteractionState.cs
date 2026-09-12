@@ -3,6 +3,7 @@ namespace DisplayRotate;
 internal sealed record SensorSnapshot(double? Angle, DateTime? ReceivedUtc, long Sequence,
     string Port, double PacketsPerSecond, string Connection)
 {
+    public long ConnectionId { get; init; }
     public static SensorSnapshot Empty(string message) => new(null, null, 0, "", 0, message);
     public bool IsFresh(DateTime now) => Angle.HasValue && double.IsFinite(Angle.Value) &&
         ReceivedUtc.HasValue && now >= ReceivedUtc.Value &&
@@ -15,6 +16,7 @@ internal sealed class StableSampleWindow(int milliseconds)
     readonly TimeSpan duration = TimeSpan.FromMilliseconds(Math.Clamp(milliseconds, 250, 5000));
     DateTime notBefore, since, last;
     long sequence = -1;
+    long connectionId = -1;
     double anchor;
     bool hasSample;
     public double Angle { get; private set; }
@@ -22,6 +24,7 @@ internal sealed class StableSampleWindow(int milliseconds)
     public void Observe(SensorSnapshot sample, DateTime now)
     {
         if (!sample.IsFresh(now)) { hasSample = false; return; }
+        if (sample.ConnectionId != connectionId) { hasSample = false; sequence = -1; connectionId = sample.ConnectionId; }
         if (sample.Sequence == sequence || sample.ReceivedUtc!.Value < notBefore) return;
         sequence = sample.Sequence;
         var received = sample.ReceivedUtc.Value;
@@ -48,6 +51,7 @@ internal sealed class AutoRotationController
     long sequence = -1;
     DateTime lastSampleUtc, retryAfter;
     bool accepting;
+    long connectionId = -1;
     public int? AppliedOrientation => applied;
 
     public void Configure(int stable)
@@ -69,6 +73,7 @@ internal sealed class AutoRotationController
     public int? Evaluate(SensorSnapshot sample, DateTime now, bool enabled, bool suspended,
         double referenceAngle, int direction)
     {
+        if (connectionId != sample.ConnectionId) { Reset(); sequence = -1; connectionId = sample.ConnectionId; }
         if (!enabled || suspended || !Gate.CanAutoRotate(now) || !sample.IsFresh(now))
         { Reset(); sequence = sample.Sequence; return null; }
         if (sample.Sequence == sequence) return null;

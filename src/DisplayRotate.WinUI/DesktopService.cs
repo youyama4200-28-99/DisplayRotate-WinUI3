@@ -152,7 +152,7 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         {
             string device = DisplayIdentityResolver.ResolveGdiName(config.SensorMonitorDevicePath, "");
             lastApply = now;
-            var result = device.Length == 0 ? new DisplayRotation.Result(false, "校正した画面が見つかりません。") : DisplayRotation.RotateDevice(device, orientation);
+            var result = device.Length == 0 ? new DisplayRotation.Result(false, "校正した画面が見つかりません。") : DisplayRotation.RotateDevice(device, orientation, preserveCursor: false);
             rotation.Acknowledge(orientation, result.Success, DateTime.UtcNow);
             if (!result.Success) Notify(result.Message);
         }
@@ -165,6 +165,8 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     protected override void WndProc(ref Forms.Message m)
     {
         if (m.Msg is 0x001A or 0x031A or 0x0320) AppearanceChanged?.Invoke();
+        if (m.Msg == 0x0219 && m.WParam.ToInt32() is 7 or 0x8000 or 0x8004)
+        { sensor.NotifyDevicesChanged(); rotation.Reset(); }
         if (m.Msg == 0x0312 && !Busy && !preview)
         {
             int direction = m.WParam.ToInt32() - 1;

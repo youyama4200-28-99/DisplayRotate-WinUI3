@@ -122,15 +122,51 @@ internal sealed class OrientationDetector
     internal static double NormalizeSigned(double angle) => Normalize(angle + 180d) - 180d;
 }
 
+internal interface ISensorSerialPort : IDisposable
+{
+    void Open();
+    int Read(byte[] buffer, int offset, int count);
+}
+
+internal sealed class SensorSerialPort(string name, int baud) : ISensorSerialPort
+{
+    readonly SerialPort port = new(name, baud, Parity.None, 8, StopBits.One)
+    { ReadTimeout = 200, DtrEnable = true, RtsEnable = false };
+    public void Open() { port.Open(); port.DiscardInBuffer(); }
+    public int Read(byte[] buffer, int offset, int count) => port.Read(buffer, offset, count);
+    public void Dispose() => port.Dispose();
+}
+
 internal sealed class SerialOrientationMonitor : IDisposable
 {
     readonly object sync = new();
+    readonly Func<string[]> listPorts;
+    readonly Func<string, int, ISensorSerialPort> createPort;
+    readonly int reconnectDelay;
+    int topologyVersion;
+    long connectionId;
     SensorSnapshot snapshot = SensorSnapshot.Empty("センサー監視は停止中です。");
     CancellationTokenSource? cancellation;
     Task worker = Task.CompletedTask;
     int generation;
     long sequence;
     public SensorSnapshot Snapshot { get { lock (sync) return snapshot; } }
+    internal Task Completion => worker;
+    internal SerialOrientationMonitor(Func<string[]>? listPorts = null,
+        Func<string, int, ISensorSerialPort>? createPort = null, int reconnectDelay = 1500)
+    {
+        this.listPorts = listPorts ?? SerialPort.GetPortNames;
+        this.createPort = createPort ?? ((name, baud) => new SensorSerialPort(name, baud));
+        this.reconnectDelay = Math.Clamp(reconnectDelay, 50, 1500);
+    }
+    public void NotifyDevicesChanged()
+    {
+        lock (sync)
+        {
+            topologyVersion++;
+            if (cancellation is not null) snapshot = SensorSnapshot.Empty("USB構成が変わりました。センサーを再確認しています。");
+        }
+    }
 
     public void Start(string portName, int baudRate, bool autoDetect)
     {
@@ -163,32 +199,47 @@ internal sealed class SerialOrientationMonitor : IDisposable
         try { previous?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    void Publish(int epoch, SensorSnapshot value)
-    { lock (sync) { if (generation == epoch) snapshot = value; } }
+    void Publish(int epoch, SensorSnapshot value, int? version = null)
+    { lock (sync) { if (generation == epoch && (!version.HasValue || topologyVersion == version)) snapshot = value; } }
+
+    void WaitForRetry(CancellationToken token, int version)
+    {
+        int waited = 0;
+        while (!token.IsCancellationRequested && Volatile.Read(ref topologyVersion) == version && waited < reconnectDelay)
+        {
+            int delay = Math.Min(100, reconnectDelay - waited);
+            if (token.WaitHandle.WaitOne(delay)) return;
+            waited += delay;
+        }
+    }
 
     void Run(string preferredPort, int baudRate, bool autoDetect, int epoch, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
+            int version = Volatile.Read(ref topologyVersion);
             bool connected = false;
-            var candidates = SensorPortDiscovery.OrderCandidates(preferredPort, SerialPort.GetPortNames(), autoDetect);
+            string[] candidates;
+            try { candidates = SensorPortDiscovery.OrderCandidates(preferredPort, listPorts(), autoDetect); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Publish(epoch, SensorSnapshot.Empty($"ポート一覧を取得できません。再試行します: {ex.Message}"), version);
+                WaitForRetry(token, version); continue;
+            }
             string failure = candidates.Length == 0 ? "COMポートがありません。USB接続を確認してください。" : "対応センサーを探しています。";
             foreach (string portName in candidates)
             {
                 if (token.IsCancellationRequested) return;
+                if (Volatile.Read(ref topologyVersion) != version) break;
                 try
                 {
-                    Publish(epoch, SensorSnapshot.Empty($"{portName} を確認中…"));
-                    using var port = new SerialPort(portName, baudRate, Parity.None, 8, StopBits.One)
-                    {
-                        ReadTimeout = 200,
-                        // CircuitPython usb_cdc.data.connected depends on DTR.
-                        DtrEnable = true, RtsEnable = false
-                    };
+                    Publish(epoch, SensorSnapshot.Empty($"{portName} を確認中…"), version);
+                    using var port = createPort(portName, baudRate);
                     port.Open();
+                    long session = Interlocked.Increment(ref connectionId);
                     var parser = new WitMotionPacketParser();
                     bool identified = !autoDetect;
-                    long started = Environment.TickCount64, lastBytes = started, rateStarted = started;
+                    long started = Environment.TickCount64, lastValid = started, rateStarted = started;
                     int packets = 0;
                     double rate = 0;
                     parser.DeviceIdentified += () => identified = true;
@@ -196,25 +247,26 @@ internal sealed class SerialOrientationMonitor : IDisposable
                     {
                         if (!identified || token.IsCancellationRequested) return;
                         connected = true;
+                        lastValid = Environment.TickCount64;
                         packets++;
                         long elapsed = Environment.TickCount64 - rateStarted;
                         if (elapsed >= 1000)
                         { rate = packets * 1000d / elapsed; packets = 0; rateStarted = Environment.TickCount64; }
                         Publish(epoch, new(angle, DateTime.UtcNow, Interlocked.Increment(ref sequence),
-                            portName, rate, $"{portName} 接続済み"));
+                            portName, rate, $"{portName} 接続済み") { ConnectionId = session }, version);
                     };
                     var bytes = new byte[256];
-                    while (!token.IsCancellationRequested)
+                    while (!token.IsCancellationRequested && Volatile.Read(ref topologyVersion) == version)
                     {
                         try
                         {
                             int count = port.Read(bytes, 0, bytes.Length);
-                            if (count > 0) { lastBytes = Environment.TickCount64; parser.Feed(bytes.AsSpan(0, count)); }
+                            if (count > 0) parser.Feed(bytes.AsSpan(0, count));
                         }
                         catch (TimeoutException) { }
                         // Identity is emitted every second; include phase and scheduling margin.
                         if (!connected && Environment.TickCount64 - started > 1600) break;
-                        if (Environment.TickCount64 - lastBytes > 2500) break;
+                        if (Environment.TickCount64 - lastValid > 2500) break;
                     }
                     failure = connected ? "受信が途絶えました。再接続しています。" : $"{portName}: 対応データを受信できません。";
                 }
@@ -222,8 +274,8 @@ internal sealed class SerialOrientationMonitor : IDisposable
                 { failure = $"{portName}: 接続できません（使用中または切断）。{ex.Message}"; }
                 if (connected) break;
             }
-            Publish(epoch, SensorSnapshot.Empty(failure));
-            if (token.WaitHandle.WaitOne(1500)) return;
+            Publish(epoch, SensorSnapshot.Empty(failure), version);
+            WaitForRetry(token, version);
         }
     }
 

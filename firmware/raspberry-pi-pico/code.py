@@ -42,6 +42,9 @@ finally:
 register = bytes((REG_ACCEL_XOUT_H,))
 raw = bytearray(6)
 last_identity = 0.0
+was_connected = False
+if usb_cdc.data is not None:
+    usb_cdc.data.write_timeout = 0.2  # Do not hang forever when the PC disconnects.
 
 
 def identity_packet():
@@ -75,11 +78,15 @@ while True:
 
         if usb_cdc.data is not None and usb_cdc.data.connected:
             now = time.monotonic()
-            if now - last_identity >= 1.0:
+            if not was_connected or now - last_identity >= 1.0:
                 usb_cdc.data.write(identity_packet())
                 last_identity = now
+            was_connected = True
             usb_cdc.data.write(packet)
+        else:
+            was_connected = False
         time.sleep(0.05)  # 20 Hz is ample for a one-second stable decision.
     except OSError:
+        was_connected = False
         # A loose sensor wire must not stop the firmware permanently.
         time.sleep(0.5)

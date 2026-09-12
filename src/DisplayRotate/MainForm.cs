@@ -386,7 +386,7 @@ internal sealed class MainForm : Form
             string device = DisplayIdentityResolver.ResolveGdiName(Config.SensorMonitorDevicePath, "");
             lastApply = now;
             var result = string.IsNullOrWhiteSpace(device) ? new DisplayRotation.Result(false, "校正したモニターが見つかりません。再選択してください。")
-                : DisplayRotation.RotateDevice(device, orientation.Value);
+                : DisplayRotation.RotateDevice(device, orientation.Value, preserveCursor: false);
             rotation.Acknowledge(orientation.Value, result.Success, DateTime.UtcNow);
             if (!result.Success) ShowNotice(result.Message);
         }
@@ -431,6 +431,8 @@ internal sealed class MainForm : Form
     }
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WM_DEVICECHANGE && m.WParam.ToInt32() is 7 or 0x8000 or 0x8004)
+        { sensor.NotifyDevicesChanged(); rotation.Reset(); }
         if (m.Msg == WM_HOTKEY && interactionDepth == 0 && !preview)
         {
             int orientation = m.WParam.ToInt32() - 1;

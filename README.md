@@ -8,6 +8,8 @@ Windows 11で、グローバルショートカットからディスプレイを�
 
 ## WinUI 3版（2026-09-10）
 
+2026-09-12: [Picoホットプラグ・自動回転時の入力対策](docs/PICO_HOTPLUG_2026-09-12.md)。更新時はWindows側EXEに加えてPicoのboot.py/code.pyも交換し、USBを挿し直してください。
+
 新UIは `src/DisplayRotate.WinUI` です。**WinUI 3 + CommunityToolkit.Mvvm** を使用し、Windowsのアプリ用ライト／ダーク設定、アクセントカラー、コントラストテーマの標準リソースに追従します。
 
 - 配布用ファイル: `DisplayRotate.WinUI.exe`（Windows App SDK / .NET同梱）
