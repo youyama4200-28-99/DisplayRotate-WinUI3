@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
     readonly MainViewModel viewModel;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly UISettings colors = new();
+    readonly SensorOverlay overlay = new();
     readonly List<Window> identificationWindows = [];
     ContentDialog? dialog;
     bool exiting;
@@ -32,6 +33,8 @@ public sealed partial class MainWindow : Window
         service = new DesktopService(preview);
         viewModel = new(service, CalibrateAsync, EditKeyAsync, Identify);
         Root.DataContext = viewModel;
+        service.Changed += UpdateOverlay;
+        service.ExitRequested += ExitApplication;
         service.OpenRequested += () => { Navigation.SelectedItem = Navigation.MenuItems[0]; AppWindow.Show(); Activate(); };
         viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.IsError)) NoticeBar.Severity = viewModel.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Success; };
         NoticeBar.Severity = viewModel.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Success;
@@ -44,7 +47,7 @@ public sealed partial class MainWindow : Window
         {
             timer.Stop(); colors.ColorValuesChanged -= ColorsChanged;
             foreach (var window in identificationWindows.ToArray()) window.Close();
-            service.Dispose();
+            service.Changed -= UpdateOverlay; overlay.Dispose(); service.Dispose();
         };
         Root.Loaded += async (_, _) =>
         {
@@ -54,11 +57,22 @@ public sealed partial class MainWindow : Window
         };
     }
     void ColorsChanged(UISettings sender, object args) => DispatcherQueue.TryEnqueue(ApplyTheme);
+    void UpdateOverlay()
+    {
+        try { overlay.Update(service.OverlayVisible, service.Sample, service.Config.OverlayHotkey.ToString(), DateTime.UtcNow, service.Config.OverlayReferenceAngle); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            overlay.Dispose();
+            service.HideOverlay();
+            service.Notify($"数値表示を開けません: {ex.Message}");
+        }
+    }
     void ApplyTheme()
     {
         var background = colors.GetColorValue(UIColorType.Background);
         bool dark = (background.R * 299 + background.G * 587 + background.B * 114) < 128000;
         Root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        overlay.SetTheme(dark);
         // WinUI ThemeResources use the system accent and HighContrast resource dictionary.
         if (dialog is not null) dialog.RequestedTheme = Root.RequestedTheme;
         foreach (var window in identificationWindows)
@@ -77,7 +91,8 @@ public sealed partial class MainWindow : Window
         PageScroll?.ChangeView(null, 0, null);
     }
     void HideToTray(object sender, RoutedEventArgs e) { if (!preview) AppWindow.Hide(); }
-    void ExitApp(object sender, RoutedEventArgs e) { exiting = true; Close(); }
+    void ExitApp(object sender, RoutedEventArgs e) => ExitApplication();
+    void ExitApplication() { if (exiting) return; exiting = true; dialog?.Hide(); Close(); }
     ContentDialog CreateDialog(string title, object content, string primary) => new()
     {
         Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "キャンセル",
@@ -201,6 +216,16 @@ public sealed partial class MainWindow : Window
             await ScreenshotAsync(dialog, System.IO.Path.Combine(output, "Dark-key-editor.png"));
             dialog.Hide(); await keyEdit;
             if (service.Busy || !keysBefore.SequenceEqual(service.Config.Hotkeys.Select(h => h.Signature))) throw new InvalidOperationException("Key cancellation changed saved state.");
+            string overlayKeyBefore = service.Config.OverlayHotkey.Signature;
+            var overlayEdit = EditKeyAsync(viewModel.OverlayShortcut); await Task.Delay(300);
+            if (dialog is null || !service.Busy) throw new InvalidOperationException("Overlay key editor did not open.");
+            dialog.Hide(); await overlayEdit;
+            if (service.Config.OverlayHotkey.Signature != overlayKeyBefore || service.Busy) throw new InvalidOperationException("Overlay key cancellation changed state.");
+            viewModel.ToggleOverlayCommand.Execute(null); await Task.Delay(300);
+            if (!overlay.Visible || service.Config.AutoRotateEnabled) throw new InvalidOperationException("Numeric-only overlay did not open safely.");
+            overlay.SavePreview(System.IO.Path.Combine(output, "overlay-disconnected.png"));
+            viewModel.ToggleOverlayCommand.Execute(null);
+            if (overlay.Visible || service.SensorRequired) throw new InvalidOperationException("Overlay toggle did not release its sensor lease.");
             if (service.Monitors.Count > 0)
             {
                 var calibration = CalibrateAsync(); await Task.Delay(300);
@@ -212,10 +237,14 @@ public sealed partial class MainWindow : Window
             AppWindow.Resize(new(580, 650)); Navigation.SelectedItem = Navigation.MenuItems[2];
             await Task.Delay(300); await ScreenshotAsync(Root, System.IO.Path.Combine(output, "Dark-narrow.png"));
             ApplyTheme();
-            System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), "PASS: 4 pages in Light/Dark; expanded settings; narrow layout; key dialog cancellation and interaction cleanup; calibration dialog cancellation when a monitor is present; system theme reapplied. No hotkey registration, sensor connection, settings writes or display rotation.");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), "PASS: 4 pages in Light/Dark; expanded settings; narrow layout; rotation/overlay key dialog cancellation and interaction cleanup; numeric-only overlay show/hide and sensor lease cleanup; calibration dialog cancellation when a monitor is present; system theme reapplied. No hotkey registration, sensor connection, settings writes or display rotation.");
         }
         catch (Exception ex) { Environment.ExitCode = 1; System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), ex.ToString()); }
-        finally { exiting = true; Close(); }
+        finally
+        {
+            using var exitMenu = service.CreateTrayMenu();
+            exitMenu.Items[2].PerformClick();
+        }
     }
     static async Task ScreenshotAsync(UIElement element, string path)
     {

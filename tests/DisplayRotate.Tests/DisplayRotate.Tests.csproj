@@ -13,6 +13,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <Compile Include="../../src/DisplayRotate.WinUI/MainViewModel.cs" Link="Modern/MainViewModel.cs" />
     <Compile Include="../../src/DisplayRotate.WinUI/DesktopService.cs" Link="Modern/DesktopService.cs" />
+    <Compile Include="../../src/DisplayRotate.WinUI/SensorOverlay.cs" Link="Modern/SensorOverlay.cs" />
     <Compile Include="../../src/DisplayRotate.WinUI/CalibrationViewModel.cs" Link="Modern/CalibrationViewModel.cs" />
   </ItemGroup>
 </Project>

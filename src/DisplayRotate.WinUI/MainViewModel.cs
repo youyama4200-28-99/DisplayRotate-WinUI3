@@ -38,6 +38,12 @@ public sealed class MainViewModel : ObservableObject
     internal DesktopService Service { get; }
     public ObservableCollection<MonitorOption> Monitors { get; } = [];
     public ObservableCollection<ShortcutViewModel> Shortcuts { get; } = [];
+    public ShortcutViewModel OverlayShortcut { get; }
+    public string OverlayToggleText => Service.OverlayVisible ? "センサー数値を非表示" : "センサー数値を最前面に表示";
+    public IRelayCommand ToggleOverlayCommand { get; }
+    public IRelayCommand CalibrateOverlayCommand { get; }
+    public IRelayCommand ResetOverlayCalibrationCommand { get; }
+    public string OverlayCalibrationText => $"表示用の基準角度: {Service.Config.OverlayReferenceAngle:F1}°（自動回転の校正とは独立）";
     public ObservableCollection<string> Ports { get; } = [];
     MonitorOption? selected;
     string? selectedPath;
@@ -78,14 +84,18 @@ public sealed class MainViewModel : ObservableObject
     internal MainViewModel(DesktopService service, Func<Task> calibrate, Func<ShortcutViewModel, Task> edit, Action identify)
     {
         Service = service;
+        OverlayShortcut = new("数値表示", service.Config.OverlayHotkey, edit);
+        ToggleOverlayCommand = new RelayCommand(service.ToggleOverlay, () => !service.Busy);
+        CalibrateOverlayCommand = new RelayCommand(service.CalibrateOverlay, () => service.CanCalibrateOverlay);
+        ResetOverlayCalibrationCommand = new RelayCommand(service.ResetOverlayCalibration, () => !service.Busy);
         PauseCommand = new RelayCommand(service.TogglePause, () => !service.Busy && AutoEnabled);
         ResumeCommand = new RelayCommand(service.Resume, () => !service.Busy && AutoEnabled);
         RotateCommand = new RelayCommand<string>(s => { if (int.TryParse(s, out int direction)) service.Rotate(SelectedMonitor?.Identity, direction); },
             _ => !service.Busy && SelectedMonitor is not null);
         ApplySensorCommand = new RelayCommand(ApplySensor);
         ReloadSensorCommand = new RelayCommand(ReloadSensor);
-        ApplyKeysCommand = new RelayCommand(() => service.ApplyKeys(Shortcuts.Select(h => h.Key).ToArray()));
-        ReloadKeysCommand = new RelayCommand(() => { var keys = service.Config.Hotkeys; for (int i = 0; i < 4; i++) Shortcuts[i].Replace(keys[i]); });
+        ApplyKeysCommand = new RelayCommand(() => service.ApplyKeys(Shortcuts.Select(h => h.Key).ToArray(), OverlayShortcut.Key));
+        ReloadKeysCommand = new RelayCommand(() => { var keys = service.Config.Hotkeys; for (int i = 0; i < 4; i++) Shortcuts[i].Replace(keys[i]); OverlayShortcut.Replace(service.Config.OverlayHotkey); });
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
         ClearNoticeCommand = new RelayCommand(() => service.Notify("", false));
         CalibrateCommand = new AsyncRelayCommand(calibrate, () => !service.Busy);
@@ -99,6 +109,11 @@ public sealed class MainViewModel : ObservableObject
     public void Refresh()
     {
         var config = Service.Config; var sample = Service.Sample;
+        OnPropertyChanged(nameof(OverlayToggleText));
+        ToggleOverlayCommand.NotifyCanExecuteChanged();
+        CalibrateOverlayCommand.NotifyCanExecuteChanged();
+        ResetOverlayCalibrationCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(OverlayCalibrationText));
         SetProperty(ref autoEnabled, config.AutoRotateEnabled, nameof(AutoEnabled));
         if (paused != config.AutoRotatePaused) { paused = config.AutoRotatePaused; OnPropertyChanged(nameof(PauseText)); }
         Status = Service.Status;

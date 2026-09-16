@@ -10,33 +10,46 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     readonly SerialOrientationMonitor sensor = new();
     readonly AutoRotationController rotation = new();
     readonly Forms.NotifyIcon tray = new();
+    Forms.ContextMenuStrip? trayMenu;
+    readonly Func<SensorSnapshot>? readSample;
+    bool exitRequested;
     readonly System.Drawing.Icon icon;
     readonly bool preview;
     readonly Func<IReadOnlyList<MonitorIdentity>> readMonitors;
+    readonly Func<int, Hotkey, bool>? registerKey;
+    readonly Action<int>? unregisterKey;
     DateTime nextRefresh, lastApply, restoreDue = DateTime.MaxValue;
     int interactions;
     bool disposed;
+    bool interactionNeedsSensor;
+    public bool OverlayVisible { get; private set; }
+    internal bool SensorRequired => Config.AutoRotateEnabled || OverlayVisible || interactionNeedsSensor;
     public event Action? OpenRequested;
+    public event Action? ExitRequested;
     public event Action? Changed;
     public event Action? AppearanceChanged;
     public AppConfig Config => settings.Current.Copy();
-    public SensorSnapshot Sample => sensor.Snapshot;
+    public SensorSnapshot Sample => readSample?.Invoke() ?? sensor.Snapshot;
     public IReadOnlyList<MonitorIdentity> Monitors { get; private set; } = [];
     public string Notice { get; private set; } = "";
     public bool IsError { get; private set; }
     public string Status { get; private set; } = "";
     public bool Busy => interactions > 0;
-    public DesktopService(bool preview, Func<IReadOnlyList<MonitorIdentity>>? readMonitors = null)
+    public DesktopService(bool preview, Func<IReadOnlyList<MonitorIdentity>>? readMonitors = null,
+        Func<int, Hotkey, bool>? registerKey = null, Action<int>? unregisterKey = null, Func<SensorSnapshot>? readSample = null)
     {
         this.preview = preview;
         this.readMonitors = readMonitors ?? DisplayIdentityResolver.GetActiveIdentities;
+        this.registerKey = registerKey; this.unregisterKey = unregisterKey;
+        this.readSample = readSample;
         settings = new(preview ? new AppConfig() : AppConfig.Load(), c => { if (!preview) c.Save(); });
         icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         if (!preview)
         {
             CreateHandle(new Forms.CreateParams { Caption = "DisplayRotate.MessageHost" });
             tray.Icon = icon; tray.Text = "DisplayRotate";
-            tray.MouseClick += (_, _) => OpenRequested?.Invoke();
+            tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenRequested?.Invoke(); };
+            trayMenu = CreateTrayMenu(); tray.ContextMenuStrip = trayMenu;
             tray.Visible = true;
             RegisterCurrent();
             RestartSensor();
@@ -48,6 +61,33 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         Notice = text; IsError = error;
         tray.Text = error && text.Length > 0 ? "DisplayRotate: 要確認" : "DisplayRotate";
         Changed?.Invoke();
+    }
+    internal Forms.ContextMenuStrip CreateTrayMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("設定を開く", null, (_, _) => OpenRequested?.Invoke());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("終了", null, (_, _) => RequestExit());
+        return menu;
+    }
+    public void RequestExit()
+    {
+        if (disposed || exitRequested) return;
+        exitRequested = true; ExitRequested?.Invoke();
+    }
+    public bool CanCalibrateOverlay => !Busy && !disposed && Sample.IsFresh(DateTime.UtcNow);
+    public void CalibrateOverlay()
+    {
+        if (Busy || disposed) return;
+        var sample = Sample;
+        if (!sample.IsFresh(DateTime.UtcNow)) { Notify("有効なセンサー値がありません。数値表示を開き、接続後に姿勢を静止させてください。"); return; }
+        if (Commit(c => c.OverlayReferenceAngle = ((sample.Angle!.Value % 360) + 360) % 360))
+            Notify("現在の姿勢を表示角度の0°として保存しました。自動回転の校正は変更していません。", false);
+    }
+    public void ResetOverlayCalibration()
+    {
+        if (Busy || disposed) return;
+        if (Commit(c => c.OverlayReferenceAngle = 0)) Notify("表示角度の補正を解除しました。", false);
     }
     public bool Commit(Action<AppConfig> edit)
     {
@@ -69,18 +109,34 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     public void RestartSensor()
     {
         sensor.Stop(); rotation.Configure(Config.SensorStableMilliseconds); restoreDue = DateTime.MaxValue;
-        if (!preview && Config.AutoRotateEnabled) sensor.Start(Config.SensorPort, Config.SensorBaudRate, Config.SensorAutoDetect);
+        if (!preview && SensorRequired) sensor.Start(Config.SensorPort, Config.SensorBaudRate, Config.SensorAutoDetect);
+    }
+    public void ToggleOverlay()
+    {
+        if (Busy || disposed) return;
+        bool needed = SensorRequired;
+        OverlayVisible = !OverlayVisible;
+        if (needed != SensorRequired) RestartSensor();
+        Changed?.Invoke();
+    }
+    public void HideOverlay()
+    {
+        if (!OverlayVisible) return;
+        OverlayVisible = false;
+        if (!SensorRequired) sensor.Stop();
+        Changed?.Invoke();
     }
     public IDisposable BeginInteraction(bool needsSensor)
     {
         if (Busy) throw new InvalidOperationException("別の操作が進行中です。");
-        interactions++; rotation.Reset(); Unregister();
-        if (needsSensor && !preview && !Config.AutoRotateEnabled) sensor.Start(Config.SensorPort, Config.SensorBaudRate, Config.SensorAutoDetect);
+        bool needed = SensorRequired;
+        interactions++; interactionNeedsSensor = needsSensor; rotation.Reset(); Unregister();
+        if (!needed && SensorRequired) RestartSensor();
         return new Scope(() =>
         {
-            interactions--; rotation.Reset();
-            if (!Config.AutoRotateEnabled) sensor.Stop();
-            RegisterCurrent();
+            interactions--; interactionNeedsSensor = false; rotation.Reset();
+            if (!SensorRequired) sensor.Stop();
+            if (!disposed) RegisterCurrent();
         });
     }
     sealed class Scope(Action release) : IDisposable
@@ -100,33 +156,47 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         if (ok) Notify("校正を保存しました。", false);
         return ok;
     }
-    public bool ApplyKeys(Hotkey[] keys)
+    internal static bool ValidOverlayKey(Hotkey? key) => key is not null && (int)key.Key is > 0 and <= 255 &&
+        key.Key is not (Keys.Escape or Keys.ShiftKey or Keys.ControlKey or Keys.Menu or Keys.LWin or Keys.RWin or
+            Keys.LShiftKey or Keys.RShiftKey or Keys.LControlKey or Keys.RControlKey or Keys.LMenu or Keys.RMenu);
+    public bool ApplyKeys(Hotkey[] keys, Hotkey? overlayKey = null)
     {
-        if (!AppConfig.ValidateHotkeys(keys)) { Notify("キーが未設定、または他の方向と重複しています。"); return false; }
+        overlayKey ??= Config.OverlayHotkey;
+        if (!AppConfig.ValidateHotkeys(keys) || !ValidOverlayKey(overlayKey) || keys.Any(k => k.Signature == overlayKey.Signature))
+        { Notify("キーが未設定、無効、または数値表示を含む他の操作と重複しています。"); return false; }
         Unregister();
-        if (!Register(keys, out int conflict))
+        if (!Register(keys, overlayKey, out int conflict))
         {
             Unregister(); bool restored = RegisterCurrent();
             Notify(restored ? $"{conflict + 1}番目のキーを登録できません。以前の設定に戻しました。" : "新旧どちらのキーも登録できません。別のキーを設定してください。");
             return false;
         }
-        if (!Commit(c => c.Hotkeys = keys.Select(h => h.Copy()).ToArray())) { Unregister(); RegisterCurrent(); return false; }
+        if (!Commit(c => { c.Hotkeys = keys.Select(h => h.Copy()).ToArray(); c.OverlayHotkey = overlayKey.Copy(); })) { Unregister(); RegisterCurrent(); return false; }
         Notify("ショートカットを保存しました。", false); return true;
     }
-    bool Register(Hotkey[] keys, out int conflict)
+    bool Register(Hotkey[] keys, Hotkey? overlayKey, out int conflict)
     {
         conflict = -1;
-        if (preview) return true;
         for (int i = 0; i < 4; i++)
-            if (!Native.RegisterHotKey(Handle, i + 1, keys[i].NativeModifiers | Native.MOD_NOREPEAT, (uint)keys[i].Key)) { conflict = i; return false; }
+            if (!RegisterKey(i + 1, keys[i])) { conflict = i; return false; }
+        if (overlayKey is not null && (!ValidOverlayKey(overlayKey) || keys.Any(k => k.Signature == overlayKey.Signature) ||
+            !RegisterKey(5, overlayKey))) { conflict = 4; return false; }
         return true;
     }
+    bool RegisterKey(int id, Hotkey key) => registerKey?.Invoke(id, key) ??
+        (preview || Native.RegisterHotKey(Handle, id, key.NativeModifiers | Native.MOD_NOREPEAT, (uint)key.Key));
     bool RegisterCurrent()
     {
-        if (Register(Config.Hotkeys, out int conflict)) return true;
+        if (Register(Config.Hotkeys, Config.OverlayHotkey, out int conflict)) return true;
+        if (conflict == 4) { Notify("数値表示のショートカットを登録できません。設定画面で変更してください。回転キーは引き続き利用できます。"); return false; }
         Unregister(); Notify($"{conflict + 1}番目のショートカットが使用中、または登録できません。"); return false;
     }
-    void Unregister() { if (!preview && Handle != IntPtr.Zero) for (int i = 1; i <= 4; i++) Native.UnregisterHotKey(Handle, i); }
+    void Unregister()
+    {
+        for (int i = 1; i <= 5; i++)
+            if (unregisterKey is not null) unregisterKey(i);
+            else if (!preview && Handle != IntPtr.Zero) Native.UnregisterHotKey(Handle, i);
+    }
     public void Rotate(MonitorIdentity? selected, int orientation)
     {
         if (Busy || preview) return;
@@ -169,6 +239,7 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         { sensor.NotifyDevicesChanged(); rotation.Reset(); }
         if (m.Msg == 0x0312 && !Busy && !preview)
         {
+            if (m.WParam.ToInt32() == 5) { ToggleOverlay(); return; }
             int direction = m.WParam.ToInt32() - 1;
             if (direction is >= 0 and <= 3)
             {
@@ -205,7 +276,7 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     public void Dispose()
     {
         if (disposed) return; disposed = true;
-        sensor.Dispose(); Unregister(); tray.Dispose(); icon.Dispose();
+        sensor.Dispose(); Unregister(); tray.Dispose(); trayMenu?.Dispose(); icon.Dispose();
         if (Handle != IntPtr.Zero) DestroyHandle();
     }
     internal void RefreshDisplays() { nextRefresh = DateTime.MinValue; Tick(); }

@@ -37,6 +37,12 @@
      <StackPanel x:Name="SensorPage" Visibility="Collapsed" Spacing="16">
       <ToggleSwitch Header="自動回転（即時保存）" IsOn="{Binding AutoEnabled, Mode=TwoWay}" OnContent="有効" OffContent="無効"/>
       <TextBlock Text="{Binding Connection}" TextWrapping="Wrap"/>
+      <Button Content="{Binding OverlayToggleText}" Command="{Binding ToggleOverlayCommand}" MinHeight="44"/>
+      <TextBlock Text="表示を開いてセンサーを静止させ、基準にしたい姿勢で0°を設定してください。補正後は0～359.9°で表示します。" TextWrapping="Wrap"/>
+      <Button Content="現在の姿勢を表示の0°にする" Command="{Binding CalibrateOverlayCommand}" MinHeight="40"/>
+      <Button Content="表示角度の補正を解除" Command="{Binding ResetOverlayCalibrationCommand}" MinHeight="40"/>
+      <TextBlock Text="{Binding OverlayCalibrationText}" TextWrapping="Wrap"/>
+      <TextBlock Text="半透明の角度表示を切り替えます（初期値 Ctrl + Alt + G）。自動回転が無効でも使用できます。加速度から算出した角度で、ジャイロの角速度ではありません。" TextWrapping="Wrap"/>
       <Button Content="対象画面の選択・校正" Command="{Binding CalibrateCommand}" Style="{StaticResource AccentButtonStyle}" MinHeight="44"/>
       <TextBlock Text="対象を選択 → 横向きで静止 → 物理的に右へ90°回転 → 確認して保存" TextWrapping="Wrap"/>
       <Expander x:Name="SensorDetails" Header="接続・動作の詳細" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -67,13 +73,19 @@
         </Grid>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
+      <Grid DataContext="{Binding OverlayShortcut}" ColumnSpacing="12">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding Direction}" VerticalAlignment="Center"/>
+       <TextBlock Grid.Column="1" Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+       <Button Grid.Column="2" Content="変更" Command="{Binding EditCommand}" MinHeight="44"/>
+      </Grid>
       <Button Content="ショートカットを適用" Command="{Binding ApplyKeysCommand}" Style="{StaticResource AccentButtonStyle}"/>
       <Button Content="編集を取り消す" Command="{Binding ReloadKeysCommand}"/>
      </StackPanel>
      <StackPanel x:Name="GeneralPage" Visibility="Collapsed" Spacing="16">
       <ToggleSwitch Header="Windowsログオン時に起動（即時反映）" IsOn="{Binding Startup, Mode=TwoWay}"/>
       <TextBlock Text="配色はWindowsのアプリモード・アクセントカラー・コントラストテーマに自動追従します。" TextWrapping="Wrap"/>
-      <TextBlock Text="×で通知領域へ格納します。通知領域アイコンをクリックすると画面を開きます。終了には下のボタンを使ってください。" TextWrapping="Wrap"/>
+      <TextBlock Text="×で通知領域へ格納します。アイコンの左クリックで設定画面、右クリックでメニューを開きます。終了は右クリックメニューまたは下のボタンから行えます。" TextWrapping="Wrap"/>
       <TextBlock Text="WinUI 3 / CommunityToolkit.Mvvm&#x0a;設定はユーザーのAppDataに保存します。外部通信・テレメトリはありません。" TextWrapping="Wrap"/>
      </StackPanel>
      <StackPanel Orientation="Horizontal" Spacing="12">

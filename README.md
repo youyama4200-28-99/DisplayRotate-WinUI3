@@ -8,13 +8,16 @@ Windows 11で、グローバルショートカットからディスプレイを�
 
 ## WinUI 3版（2026-09-10）
 
+2026-09-15: [センサー数値の半透明・最前面表示](docs/SENSOR_OVERLAY.md)を追加。初期キーは `Ctrl + Alt + G`、任意に変更可能です。自動回転オフでも使用でき、今回の変更にPicoファーム更新は不要です。
+
 2026-09-12: [Picoホットプラグ・自動回転時の入力対策](docs/PICO_HOTPLUG_2026-09-12.md)。更新時はWindows側EXEに加えてPicoのboot.py/code.pyも交換し、USBを挿し直してください。
 
 新UIは `src/DisplayRotate.WinUI` です。**WinUI 3 + CommunityToolkit.Mvvm** を使用し、Windowsのアプリ用ライト／ダーク設定、アクセントカラー、コントラストテーマの標準リソースに追従します。
 
 - 配布用ファイル: `DisplayRotate.WinUI.exe`（Windows App SDK / .NET同梱）
 - ビルド: `powershell -ExecutionPolicy Bypass -File scripts/build-winui.ps1`
-- 通知領域の左右クリックで操作画面を開き、左ナビゲーションから自動回転・ショートカット・一般へ移動します。
+- 通知領域の左クリックで操作画面を開き、右クリックで「設定を開く／終了」メニューを表示します。
+- 数値表示は「自動回転」ページの「現在の姿勢を表示の0°にする」で校正できます。表示用の基準は自動回転の校正と独立して保存します。
 - ×は通知領域へ格納、画面内の「終了」で終了します。
 - 旧版と同じ `%APPDATA%\DisplayRotate\settings.json` を読み書きします。旧版を終了してから新しいEXEを起動してください。
 - 自動起動を旧EXEで登録済みの場合、新版の「一般」で一度オフ→オンにすると起動先が新EXEへ更新されます。

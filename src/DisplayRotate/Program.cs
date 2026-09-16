@@ -55,6 +55,8 @@ internal sealed class AppConfig
     public double SensorReferenceAngle { get; set; }
     public string SensorDeviceName { get; set; } = "";
     public Hotkey[] Hotkeys { get; set; } = Defaults();
+    public Hotkey OverlayHotkey { get; set; } = new() { Control = true, Alt = true, Key = Keys.G };
+    public double OverlayReferenceAngle { get; set; }
     static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DisplayRotate");
     static string FilePath => Path.Combine(DirectoryPath, "settings.json");
     static Hotkey[] Defaults() =>
@@ -67,7 +69,11 @@ internal sealed class AppConfig
         try
         {
             var loaded = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath));
-            if (loaded?.Hotkeys?.Length == 4 && ValidateHotkeys(loaded.Hotkeys)) return loaded;
+            if (loaded?.Hotkeys?.Length == 4 && ValidateHotkeys(loaded.Hotkeys))
+            {
+                loaded.OverlayHotkey ??= new() { Control = true, Alt = true, Key = Keys.G };
+                return loaded;
+            }
         }
         catch { }
         return new AppConfig();
