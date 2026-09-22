@@ -10,7 +10,7 @@ namespace DisplayRotate.Modern;
 public sealed class MonitorOption
 {
     internal MonitorIdentity Identity { get; }
-    public string Name => $"{Identity.GdiDeviceName.Replace(@"\\.\DISPLAY", "画面 ")} — {Identity.FriendlyName}";
+    public string Name => string.IsNullOrEmpty(Identity.GdiDeviceName) ? Identity.FriendlyName : $"{Identity.GdiDeviceName.Replace(@"\\.\DISPLAY", "画面 ")} — {Identity.FriendlyName}";
     internal MonitorOption(MonitorIdentity identity) => Identity = identity;
     public override string ToString() => Name;
 }
@@ -36,6 +36,7 @@ public sealed class ShortcutViewModel : ObservableObject
 public sealed class MainViewModel : ObservableObject
 {
     internal DesktopService Service { get; }
+    public LayoutViewModel Layout { get; }
     public ObservableCollection<MonitorOption> Monitors { get; } = [];
     public ObservableCollection<ShortcutViewModel> Shortcuts { get; } = [];
     public ShortcutViewModel OverlayShortcut { get; }
@@ -84,6 +85,7 @@ public sealed class MainViewModel : ObservableObject
     internal MainViewModel(DesktopService service, Func<Task> calibrate, Func<ShortcutViewModel, Task> edit, Action identify)
     {
         Service = service;
+        Layout = new LayoutViewModel(service);
         OverlayShortcut = new("数値表示", service.Config.OverlayHotkey, edit);
         ToggleOverlayCommand = new RelayCommand(service.ToggleOverlay, () => !service.Busy);
         CalibrateOverlayCommand = new RelayCommand(service.CalibrateOverlay, () => service.CanCalibrateOverlay);

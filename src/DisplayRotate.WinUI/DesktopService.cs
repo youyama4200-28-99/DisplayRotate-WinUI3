@@ -13,6 +13,11 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     Forms.ContextMenuStrip? trayMenu;
     readonly Func<SensorSnapshot>? readSample;
     bool exitRequested;
+    readonly Func<IReadOnlyList<LayoutScreen>> readLayout;
+    RotationLayout? pendingLayout;
+    LayoutStabilityWindow? layoutStability;
+    bool layoutFaulted;
+    internal IReadOnlyList<LayoutScreen> ReadLayout() => readLayout();
     readonly System.Drawing.Icon icon;
     readonly bool preview;
     readonly Func<IReadOnlyList<MonitorIdentity>> readMonitors;
@@ -36,12 +41,14 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     public string Status { get; private set; } = "";
     public bool Busy => interactions > 0;
     public DesktopService(bool preview, Func<IReadOnlyList<MonitorIdentity>>? readMonitors = null,
-        Func<int, Hotkey, bool>? registerKey = null, Action<int>? unregisterKey = null, Func<SensorSnapshot>? readSample = null)
+        Func<int, Hotkey, bool>? registerKey = null, Action<int>? unregisterKey = null, Func<SensorSnapshot>? readSample = null,
+        Func<IReadOnlyList<LayoutScreen>>? readLayout = null)
     {
         this.preview = preview;
         this.readMonitors = readMonitors ?? DisplayIdentityResolver.GetActiveIdentities;
         this.registerKey = registerKey; this.unregisterKey = unregisterKey;
         this.readSample = readSample;
+        this.readLayout = readLayout ?? LayoutTopology.Capture;
         settings = new(preview ? new AppConfig() : AppConfig.Load(), c => { if (!preview) c.Save(); });
         icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         if (!preview)
@@ -203,14 +210,57 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         if (selected is null) { Notify("回転する画面を選択してください。"); return; }
         string device = DisplayIdentityResolver.ResolveGdiName(selected.Value.DevicePath, selected.Value.GdiDeviceName);
         if (string.IsNullOrWhiteSpace(device)) { Notify("選択した画面は接続されていません。"); return; }
-        lastApply = DateTime.UtcNow;
+        pendingLayout = null; lastApply = DateTime.UtcNow;
         var result = DisplayRotation.RotateDevice(device, orientation);
         if (result.Success) rotation.ManualRotation(DateTime.UtcNow, Config.ManualOverrideSeconds);
         Notify(result.Message, !result.Success);
+        if (result.Success) QueueLayout(selected.Value.DevicePath, orientation);
+    }
+    void QueueLayout(string targetPath, int orientation)
+    {
+        var config = Config;
+        if (!config.RotationLayoutsEnabled || layoutFaulted) return;
+        pendingLayout = (config.RotationLayouts ?? []).FirstOrDefault(p => p is not null &&
+            LayoutRules.Matches(p, targetPath, orientation, readMonitors().Select(m => m.DevicePath)));
+        layoutStability = new(DateTime.UtcNow);
+    }
+    internal void SetLayoutsEnabled(bool enabled)
+    {
+        if (Busy) return;
+        if (Commit(c => c.RotationLayoutsEnabled = enabled)) { pendingLayout = null; layoutFaulted = false; }
+    }
+    internal void StopLayout(string error)
+    {
+        pendingLayout = null; layoutFaulted = true;
+        Commit(c => c.RotationLayoutsEnabled = false);
+        Notify("配置適用を安全のため停止しました。" + error + " 設定を確認するまで再度有効にしないでください。");
     }
     public void Tick()
     {
         var now = DateTime.UtcNow; var config = Config;
+        if (pendingLayout is not null && layoutStability is not null)
+        {
+            if (preview || !config.RotationLayoutsEnabled || layoutFaulted) pendingLayout = null;
+            else if (layoutStability.Expired(now)) StopLayout("8秒以内に表示構成の安定を確認できませんでした。");
+            else if (Busy) layoutStability.Reset();
+            else
+            {
+                try
+                {
+                    var state = LayoutTopology.Read();
+                    var target = state.Screens.FirstOrDefault(s => DisplayIdentityResolver.PathsMatch(s.DevicePath, pendingLayout.TargetPath));
+                    if (!LayoutRules.Matches(pendingLayout, pendingLayout.TargetPath, pendingLayout.Orientation, state.Screens.Select(s => s.DevicePath)) || target?.Orientation != pendingLayout.Orientation)
+                        StopLayout("接続画面または回転方向が変わりました。");
+                    else if (layoutStability.Observe(state, now))
+                    {
+                        var layout = pendingLayout; pendingLayout = null; lastApply = now;
+                        string error = LayoutTopology.Apply(layout, expected: state);
+                        if (error.Length != 0) StopLayout(error);
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or OverflowException) { StopLayout(ex.Message); }
+            }
+        }
         if (now >= nextRefresh) { Monitors = readMonitors(); nextRefresh = now.AddSeconds(1); }
         rotation.Gate.Paused = config.AutoRotatePaused;
         if (now >= restoreDue) { restoreDue = DateTime.MaxValue; if (config.RestoreOrientationEnabled) rotation.Reset(); }
@@ -221,10 +271,11 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
         if (candidate is int orientation)
         {
             string device = DisplayIdentityResolver.ResolveGdiName(config.SensorMonitorDevicePath, "");
-            lastApply = now;
+            pendingLayout = null; lastApply = now;
             var result = device.Length == 0 ? new DisplayRotation.Result(false, "校正した画面が見つかりません。") : DisplayRotation.RotateDevice(device, orientation, preserveCursor: false);
             rotation.Acknowledge(orientation, result.Success, DateTime.UtcNow);
             if (!result.Success) Notify(result.Message);
+            else QueueLayout(config.SensorMonitorDevicePath, orientation);
         }
         int remaining = rotation.Gate.RemainingSeconds(now);
         Status = Busy ? "校正・キー編集中のため停止" : !config.AutoRotateEnabled ? "自動回転は無効" : config.AutoRotatePaused ? "一時停止中" :
@@ -234,6 +285,7 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
     }
     protected override void WndProc(ref Forms.Message m)
     {
+        if (m.Msg is 0x007E or 0x0219 or 0x0218) layoutStability?.Reset();
         if (m.Msg is 0x001A or 0x031A or 0x0320) AppearanceChanged?.Invoke();
         if (m.Msg == 0x0219 && m.WParam.ToInt32() is 7 or 0x8000 or 0x8004)
         { sensor.NotifyDevicesChanged(); rotation.Reset(); }
@@ -243,10 +295,16 @@ internal sealed class DesktopService : Forms.NativeWindow, IDisposable
             int direction = m.WParam.ToInt32() - 1;
             if (direction is >= 0 and <= 3)
             {
-                lastApply = DateTime.UtcNow;
-                var result = DisplayRotation.RotateAtCursor(direction);
+                pendingLayout = null; lastApply = DateTime.UtcNow;
+                Native.GetCursorPos(out var cursor);
+                var monitor = Native.MonitorFromPoint(cursor, Native.MONITOR_DEFAULTTOPRIMARY);
+                var info = new Native.MONITORINFOEX { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFOEX>() };
+                if (!Native.GetMonitorInfo(monitor, ref info)) { Notify("操作対象の画面を取得できません。"); return; }
+                DisplayIdentityResolver.TryGetIdentity(info.szDevice, out var identity);
+                var result = DisplayRotation.RotateDevice(info.szDevice, direction);
                 if (result.Success) rotation.ManualRotation(DateTime.UtcNow, Config.ManualOverrideSeconds);
                 else Notify(result.Message);
+                if (result.Success && !string.IsNullOrWhiteSpace(identity.DevicePath)) QueueLayout(identity.DevicePath, direction);
             }
         }
         else if (m.Msg is 0x007E or 0x0219 || (m.Msg == 0x0218 && m.WParam.ToInt32() == 0x12))

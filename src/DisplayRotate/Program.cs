@@ -57,6 +57,8 @@ internal sealed class AppConfig
     public Hotkey[] Hotkeys { get; set; } = Defaults();
     public Hotkey OverlayHotkey { get; set; } = new() { Control = true, Alt = true, Key = Keys.G };
     public double OverlayReferenceAngle { get; set; }
+    public bool RotationLayoutsEnabled { get; set; }
+    public List<RotationLayout> RotationLayouts { get; set; } = [];
     static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DisplayRotate");
     static string FilePath => Path.Combine(DirectoryPath, "settings.json");
     static Hotkey[] Defaults() =>

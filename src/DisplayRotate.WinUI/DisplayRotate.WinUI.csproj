@@ -25,6 +25,7 @@
     <PackageReference Include="System.IO.Ports" Version="10.0.11" />
     <Compile Include="../DisplayRotate/Program.cs" Link="Core/DisplayRotation.cs" />
     <Compile Include="../DisplayRotate/InteractionState.cs" Link="Core/InteractionState.cs" />
+    <Compile Include="../DisplayRotate/LayoutProfiles.cs" Link="Core/LayoutProfiles.cs" />
     <Compile Include="../DisplayRotate/SensorAutoRotation.cs" Link="Core/SensorAutoRotation.cs" />
     <Content Include="../../assets/DisplayRotate.ico" Link="DisplayRotate.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

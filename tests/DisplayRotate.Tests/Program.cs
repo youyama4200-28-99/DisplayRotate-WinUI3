@@ -168,6 +168,7 @@ InteractionTests.Run(Check);
 ModernViewModelTests.Run(Check);
 HotplugTests.Run(Check);
 OverlayTests.Run(Check);
+LayoutTests.Run(Check);
 if (args.Contains("--ui-smoke")) OverlayTests.RunNative(Check);
 if (args.Contains("--ui-smoke")) UiSmokeTests.Run(Check);
 Console.WriteLine($"ALL PASSED: {passed}");

@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
         SensorPage.Visibility = tag == "sensor" ? Visibility.Visible : Visibility.Collapsed;
         KeysPage.Visibility = tag == "keys" ? Visibility.Visible : Visibility.Collapsed;
         GeneralPage.Visibility = tag == "general" ? Visibility.Visible : Visibility.Collapsed;
+        LayoutPage.Visibility = tag == "layout" ? Visibility.Visible : Visibility.Collapsed;
         PageScroll?.ChangeView(null, 0, null);
     }
     void HideToTray(object sender, RoutedEventArgs e) { if (!preview) AppWindow.Hide(); }
@@ -199,7 +200,7 @@ public sealed partial class MainWindow : Window
             foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
             {
                 Root.RequestedTheme = theme;
-                for (int page = 0; page < 4; page++)
+                for (int page = 0; page < 5; page++)
                 {
                     Navigation.SelectedItem = Navigation.MenuItems[page];
                     await Task.Delay(250);
@@ -236,8 +237,12 @@ public sealed partial class MainWindow : Window
             }
             AppWindow.Resize(new(580, 650)); Navigation.SelectedItem = Navigation.MenuItems[2];
             await Task.Delay(300); await ScreenshotAsync(Root, System.IO.Path.Combine(output, "Dark-narrow.png"));
+            Navigation.SelectedItem = Navigation.MenuItems[4]; viewModel.Layout.LoadCommand.Execute(null);
+            await Task.Delay(300); await ScreenshotAsync(Root, System.IO.Path.Combine(output, "Dark-layout-editor.png"));
+            PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null);
+            await Task.Delay(300); await ScreenshotAsync(Root, System.IO.Path.Combine(output, "Dark-layout-bottom.png"));
             ApplyTheme();
-            System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), "PASS: 4 pages in Light/Dark; expanded settings; narrow layout; rotation/overlay key dialog cancellation and interaction cleanup; numeric-only overlay show/hide and sensor lease cleanup; calibration dialog cancellation when a monitor is present; system theme reapplied. No hotkey registration, sensor connection, settings writes or display rotation.");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), "PASS: 5 pages in Light/Dark; expanded settings; narrow layout and coordinate editor; rotation/overlay key dialog cancellation and interaction cleanup; numeric-only overlay show/hide and sensor lease cleanup; calibration dialog cancellation when a monitor is present; system theme reapplied. No hotkey registration, sensor connection, settings writes, layout changes or display rotation.");
         }
         catch (Exception ex) { Environment.ExitCode = 1; System.IO.File.WriteAllText(System.IO.Path.Combine(output, "result.txt"), ex.ToString()); }
         finally

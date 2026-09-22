@@ -109,7 +109,7 @@ internal static class OverlayTests
                 check(overlay.Visible && IsWindowVisible(overlay.Handle), "native overlay is visible");
                 int styles = GetWindowLong(overlay.Handle, -20);
                 check((styles & SensorOverlay.ExtendedStyles) == SensorOverlay.ExtendedStyles && (styles & 8) != 0,
-                    "native overlay is layered click-through no-activate topmost tool window");
+                    $"native overlay is layered click-through no-activate topmost tool window (styles=0x{styles:X})");
                 check(GetForegroundWindow() == before, "showing overlay leaves foreground application unchanged");
                 check(GetLayeredWindowAttributes(overlay.Handle, out _, out byte alpha, out _) && alpha == 210, "native overlay uses translucent opacity");
                 string output = Path.GetFullPath("artifacts/overlay-smoke"); Directory.CreateDirectory(output);

@@ -20,7 +20,7 @@ internal static class SensorOverlayText
 // WS_EX_TRANSPARENT on a layered window passes clicks to other processes as well.
 internal sealed class SensorOverlay : Forms.NativeWindow, IDisposable
 {
-    internal const int ExtendedStyles = 0x00080000 | 0x00000020 | 0x08000000 | 0x00000080;
+    internal const int ExtendedStyles = 0x00080000 | 0x00000020 | 0x08000000 | 0x00000080 | 0x00000008;
     string value = "—", detail = "", shortcut = "", monitor = "";
     bool visible, dark = true;
     Rectangle bounds;

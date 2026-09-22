@@ -13,6 +13,7 @@
     <NavigationViewItem Content="自動回転" Tag="sensor" Icon="Sync"/>
     <NavigationViewItem Content="ショートカット" Tag="keys" Icon="Edit"/>
     <NavigationViewItem Content="一般" Tag="general" Icon="Setting"/>
+    <NavigationViewItem Content="回転後の配置" Tag="layout" Icon="Map"/>
    </NavigationView.MenuItems>
    <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
     <StackPanel Spacing="20" Padding="24" MaxWidth="780" HorizontalAlignment="Stretch">
@@ -87,6 +88,32 @@
       <TextBlock Text="配色はWindowsのアプリモード・アクセントカラー・コントラストテーマに自動追従します。" TextWrapping="Wrap"/>
       <TextBlock Text="×で通知領域へ格納します。アイコンの左クリックで設定画面、右クリックでメニューを開きます。終了は右クリックメニューまたは下のボタンから行えます。" TextWrapping="Wrap"/>
       <TextBlock Text="WinUI 3 / CommunityToolkit.Mvvm&#x0a;設定はユーザーのAppDataに保存します。外部通信・テレメトリはありません。" TextWrapping="Wrap"/>
+     </StackPanel>
+     <StackPanel x:Name="LayoutPage" Visibility="Collapsed" Spacing="16" DataContext="{Binding Layout}">
+      <TextBlock Text="回転方向ごとの画面配置" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+      <ToggleSwitch Header="回転後に保存した配置を適用（即時保存）" IsOn="{Binding Enabled, Mode=TwoWay}"/>
+      <TextBlock Text="接続中の画面セット・回転する画面・方向ごとに保存します。保存だけでは画面は動きません。画面や方向を選び直すと未保存の編集は破棄されます。" TextWrapping="Wrap"/>
+      <Button Content="現在の構成を読み込む／編集を取り消す" Command="{Binding LoadCommand}" MinHeight="40"/>
+      <ComboBox Header="回転する画面" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target, Mode=TwoWay}" DisplayMemberPath="Name" HorizontalAlignment="Stretch"/>
+      <ComboBox Header="回転後の方向" ItemsSource="{Binding Directions}" SelectedIndex="{Binding Orientation, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="各画面の左上座標（ピクセル）。右が+X、下が+Y。メイン画面は(0, 0)固定です。負の値も指定できます。表示される回転後のサイズを参考に、画面を辺でつなげてください。" TextWrapping="Wrap"/>
+      <ItemsControl ItemsSource="{Binding Rows}">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <StackPanel Spacing="8" Margin="0,8">
+         <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding Size}"/>
+         <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <NumberBox Header="X" Value="{Binding X, Mode=TwoWay}" Minimum="-32767" Maximum="32767" IsEnabled="{Binding Editable}" SpinButtonPlacementMode="Compact"/>
+          <NumberBox Grid.Column="1" Header="Y" Value="{Binding Y, Mode=TwoWay}" Minimum="-32767" Maximum="32767" IsEnabled="{Binding Editable}" SpinButtonPlacementMode="Compact"/>
+         </Grid>
+        </StackPanel>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Content="現在の実際の座標を編集欄へコピー" Command="{Binding CaptureCommand}" MinHeight="40"/>
+      <Button Content="この方向の配置を保存" Command="{Binding SaveCommand}" Style="{StaticResource AccentButtonStyle}" MinHeight="40"/>
+      <Button Content="この方向の保存を解除" Command="{Binding DeleteCommand}" MinHeight="40"/>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
      </StackPanel>
      <StackPanel Orientation="Horizontal" Spacing="12">
       <Button Content="通知領域へ閉じる" Click="HideToTray" MinHeight="40"/>
