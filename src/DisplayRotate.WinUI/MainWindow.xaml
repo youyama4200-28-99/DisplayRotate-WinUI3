@@ -63,23 +63,23 @@
       </Expander>
      </StackPanel>
      <StackPanel x:Name="KeysPage" Visibility="Collapsed" Spacing="16">
-      <TextBlock Text="変更後に［ショートカットを適用］を押してください。" TextWrapping="Wrap"/>
-      <ItemsControl ItemsSource="{Binding Shortcuts}">
-       <ItemsControl.ItemTemplate><DataTemplate>
+      <StackPanel.Resources>
+       <DataTemplate x:Key="ShortcutRowTemplate">
         <Grid Margin="0,6" ColumnSpacing="12">
          <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-         <TextBlock Text="{Binding Direction}" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding Direction}" VerticalAlignment="Center" TextWrapping="Wrap"/>
          <TextBlock Grid.Column="1" Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-         <Button Grid.Column="2" Content="変更" Command="{Binding EditCommand}" MinHeight="44"/>
+         <Button Grid.Column="2" Content="変更" Command="{Binding EditCommand}" MinHeight="44" VerticalAlignment="Center"
+                 AutomationProperties.Name="{Binding EditLabel}"/>
         </Grid>
-       </DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <Grid DataContext="{Binding OverlayShortcut}" ColumnSpacing="12">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <TextBlock Text="{Binding Direction}" VerticalAlignment="Center"/>
-       <TextBlock Grid.Column="1" Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-       <Button Grid.Column="2" Content="変更" Command="{Binding EditCommand}" MinHeight="44"/>
-      </Grid>
+       </DataTemplate>
+      </StackPanel.Resources>
+      <TextBlock Text="［5件を初期値に戻す］は、編集中の5件を初期値で置き換えます。保存・登録するには［ショートカットを適用］を押してください。" TextWrapping="Wrap"/>
+      <Button Content="5件を初期値に戻す" Command="{Binding RestoreDefaultKeysCommand}" MinHeight="44"/>
+      <StackPanel>
+       <ItemsControl ItemsSource="{Binding Shortcuts}" ItemTemplate="{StaticResource ShortcutRowTemplate}"/>
+       <ContentControl Content="{Binding OverlayShortcut}" ContentTemplate="{StaticResource ShortcutRowTemplate}" HorizontalContentAlignment="Stretch"/>
+      </StackPanel>
       <Button Content="ショートカットを適用" Command="{Binding ApplyKeysCommand}" Style="{StaticResource AccentButtonStyle}"/>
       <Button Content="編集を取り消す" Command="{Binding ReloadKeysCommand}"/>
      </StackPanel>

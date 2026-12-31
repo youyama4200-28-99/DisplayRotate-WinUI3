@@ -72,5 +72,115 @@ internal static class ModernViewModelTests
         check(calibration.NextText == "保存" && !savedCalibration, "MVVM calibration requests confirmation after right-turn capture");
         calibration.NextCommand.Execute(null);
         check(calibration.Completed && savedCalibration && !calibration.NextCommand.CanExecute(null), "MVVM calibration commits once after explicit confirmation");
+
+        TestShortcutDefaults(check);
+    }
+
+    static void TestShortcutDefaults(Action<bool, string> check)
+    {
+        var defaults = new[]
+        {
+            (Keys.Up, true, false, false), (Keys.Left, true, false, false), (Keys.Down, true, false, false),
+            (Keys.Right, true, false, false), (Keys.G, true, true, false)
+        };
+        var custom = new[]
+        {
+            (Keys.Up, false, true, false), (Keys.Left, false, false, true), (Keys.Down, true, false, true),
+            (Keys.Right, true, true, false), (Keys.G, true, false, false)
+        };
+        string[] defaultText = ["Alt + ↑", "Alt + ←", "Alt + ↓", "Alt + →", "Ctrl + Alt + G"];
+        string[] customText = ["Ctrl + ↑", "Shift + ←", "Alt + Shift + ↓", "Ctrl + Alt + →", "Alt + G"];
+        var registered = new Dictionary<int, (Keys Key, bool Alt, bool Control, bool Shift)>();
+        int registerCalls = 0, unregisterCalls = 0;
+        bool rejectDefaultOverlay = false;
+        using var service = new DesktopService(preview: true, readMonitors: () => [],
+            registerKey: (id, key) =>
+            {
+                registerCalls++;
+                if (id == 5 && rejectDefaultOverlay && Chord(key) == defaults[4]) return false;
+                registered[id] = Chord(key);
+                return true;
+            },
+            unregisterKey: id => { unregisterCalls++; registered.Remove(id); });
+        Hotkey nextKey = new();
+        var vm = new MainViewModel(service, () => Task.CompletedTask, row =>
+        {
+            row.Replace(nextKey);
+            return Task.CompletedTask;
+        }, () => { });
+        ShortcutViewModel[] rows = [.. vm.Shortcuts, vm.OverlayShortcut];
+
+        static (Keys Key, bool Alt, bool Control, bool Shift) Chord(Hotkey key) => (key.Key, key.Alt, key.Control, key.Shift);
+        (Keys, bool, bool, bool)[] Draft() => rows.Select(row => Chord(row.Key)).ToArray();
+        (Keys, bool, bool, bool)[] Saved()
+        {
+            var config = service.Config;
+            return [.. config.Hotkeys.Select(Chord), Chord(config.OverlayHotkey)];
+        }
+        string[] Displayed() => rows.Select(row => row.Display).ToArray();
+        void Edit(int row, (Keys Key, bool Alt, bool Control, bool Shift) chord)
+        {
+            nextKey = new() { Key = chord.Key, Alt = chord.Alt, Control = chord.Control, Shift = chord.Shift };
+            rows[row].EditCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        }
+
+        check(rows.Select(row => row.Direction).SequenceEqual(["横 0°", "縦 90°", "横 180°", "縦 270°", "数値表示"]) &&
+              Draft().SequenceEqual(defaults) && Displayed().SequenceEqual(defaultText), "MVVM shortcut rows start clean in rotation and overlay order");
+        int displayChanges = 0;
+        rows[0].PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShortcutViewModel.Display)) displayChanges++; };
+        Edit(0, custom[0]);
+        check(displayChanges == 1 && rows[0].Display == "Ctrl + ↑\n未適用（保存済み：Alt + ↑）" &&
+              Displayed().Skip(1).SequenceEqual(defaultText.Skip(1)), "MVVM only marks the modifier-only edit and notifies the row binding");
+        Edit(0, defaults[0]);
+        check(displayChanges == 2 && Displayed().SequenceEqual(defaultText), "MVVM re-edit to the saved key clears the marker and notifies the row binding");
+
+        for (int i = 0; i < rows.Length; i++) Edit(i, custom[i]);
+        vm.Stable = 1900;
+        int savedStable = service.Config.SensorStableMilliseconds;
+        vm.ApplyKeysCommand.Execute(null);
+        check(Saved().SequenceEqual(custom) && Displayed().SequenceEqual(customText) &&
+              service.Config.SensorStableMilliseconds == savedStable && vm.Stable == 1900, "MVVM applies customized keys without committing or resetting an unrelated draft");
+        int appliedRegisterCalls = registerCalls, appliedUnregisterCalls = unregisterCalls;
+        Edit(0, (Keys.F8, true, false, false));
+        Edit(4, (Keys.F9, false, true, false));
+        vm.RestoreDefaultKeysCommand.Execute(null);
+        string[] defaultsPreview = defaultText.Zip(customText, (draft, saved) => $"{draft}\n未適用（保存済み：{saved}）").ToArray();
+        check(Draft().SequenceEqual(defaults) && Displayed().SequenceEqual(defaultsPreview), "MVVM defaults replace earlier edits and show the prior key in all five rows");
+        check(Saved().SequenceEqual(custom) && registerCalls == appliedRegisterCalls && unregisterCalls == appliedUnregisterCalls &&
+              !service.SensorRequired && !service.OverlayVisible, "MVVM defaults leave saved settings, registrations, and sensor state alone");
+        vm.ReloadKeysCommand.Execute(null);
+        check(Draft().SequenceEqual(custom) && Displayed().SequenceEqual(customText) && Saved().SequenceEqual(custom) &&
+              registerCalls == appliedRegisterCalls && unregisterCalls == appliedUnregisterCalls,
+              "MVVM cancel restores all saved shortcuts and clears the five markers without re-registering");
+
+        vm.RestoreDefaultKeysCommand.Execute(null);
+        vm.Stable = 1850;
+        vm.ApplySensorCommand.Execute(null);
+        service.Tick();
+        check(Saved().SequenceEqual(custom) && Displayed().SequenceEqual(defaultsPreview) &&
+              service.Config.SensorStableMilliseconds == 1850, "MVVM sensor save and periodic refresh leave shortcut drafts and their saved baseline intact");
+        Edit(4, defaults[0]);
+        vm.ApplyKeysCommand.Execute(null);
+        check(vm.HasNotice && vm.IsError && Saved().SequenceEqual(custom) && registerCalls == appliedRegisterCalls &&
+              unregisterCalls == appliedUnregisterCalls && rows[4].Display == "Alt + ↑\n未適用（保存済み：Alt + G）",
+              "MVVM duplicate overlay fails before registration and keeps its draft and saved marker");
+        Edit(4, defaults[4]);
+        rejectDefaultOverlay = true;
+        vm.ApplyKeysCommand.Execute(null);
+        check(vm.HasNotice && vm.IsError && Saved().SequenceEqual(custom) && Displayed().SequenceEqual(defaultsPreview) &&
+              registered.OrderBy(entry => entry.Key).Select(entry => entry.Value).SequenceEqual(custom),
+              "MVVM registration conflict restores the previous five registrations and keeps the draft visible");
+        rejectDefaultOverlay = false;
+        vm.ApplyKeysCommand.Execute(null);
+        check(!vm.IsError && Saved().SequenceEqual(defaults) && Displayed().SequenceEqual(defaultText) &&
+              service.Config.SensorStableMilliseconds == 1850, "MVVM retry clears all markers after saving and retains the other settings");
+        Edit(4, custom[4]);
+        check(rows[4].Display == "Alt + G\n未適用（保存済み：Ctrl + Alt + G）", "MVVM next edit compares against the newly saved shortcut");
+        vm.ReloadKeysCommand.Execute(null);
+        appliedRegisterCalls = registerCalls;
+        appliedUnregisterCalls = unregisterCalls;
+        vm.ApplyKeysCommand.Execute(null);
+        check(registerCalls == appliedRegisterCalls + 5 && unregisterCalls == appliedUnregisterCalls + 5 &&
+              Displayed().SequenceEqual(defaultText), "MVVM can explicitly re-register the saved shortcut set without edits");
     }
 }
