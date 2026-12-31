@@ -20,14 +20,32 @@ public sealed class MonitorOption
 #endif
 public sealed class ShortcutViewModel : ObservableObject
 {
-    Hotkey key;
+    Hotkey key, savedKey;
     public string Direction { get; }
-    public string Display => key.ToString();
+    public string Display => key.Signature == savedKey.Signature
+        ? key.ToString()
+        : $"{key}\n未適用（保存済み：{savedKey}）";
+    public string EditLabel => $"{Direction} のショートカットを変更";
     internal Hotkey Key => key.Copy();
     public IAsyncRelayCommand EditCommand { get; }
     internal ShortcutViewModel(string direction, Hotkey initial, Func<ShortcutViewModel, Task> edit)
-    { Direction = direction; key = initial.Copy(); EditCommand = new AsyncRelayCommand(() => edit(this)); }
-    internal void Replace(Hotkey value) { key = value.Copy(); OnPropertyChanged(nameof(Display)); }
+    {
+        Direction = direction;
+        key = savedKey = initial.Copy();
+        EditCommand = new AsyncRelayCommand(() => edit(this));
+    }
+    internal void Replace(Hotkey value)
+    {
+        if (key.Signature == value.Signature) return;
+        key = value.Copy();
+        OnPropertyChanged(nameof(Display));
+    }
+    internal void LoadSaved(Hotkey value)
+    {
+        if (key.Signature == value.Signature && savedKey.Signature == value.Signature) return;
+        key = savedKey = value.Copy();
+        OnPropertyChanged(nameof(Display));
+    }
 }
 
 #if DISPLAYROTATE_CORE
@@ -78,6 +96,7 @@ public sealed class MainViewModel : ObservableObject
     public IRelayCommand ReloadSensorCommand { get; }
     public IRelayCommand ApplyKeysCommand { get; }
     public IRelayCommand ReloadKeysCommand { get; }
+    public IRelayCommand RestoreDefaultKeysCommand { get; }
     public IRelayCommand RefreshPortsCommand { get; }
     public IRelayCommand ClearNoticeCommand { get; }
     public IAsyncRelayCommand CalibrateCommand { get; }
@@ -96,8 +115,9 @@ public sealed class MainViewModel : ObservableObject
             _ => !service.Busy && SelectedMonitor is not null);
         ApplySensorCommand = new RelayCommand(ApplySensor);
         ReloadSensorCommand = new RelayCommand(ReloadSensor);
-        ApplyKeysCommand = new RelayCommand(() => service.ApplyKeys(Shortcuts.Select(h => h.Key).ToArray(), OverlayShortcut.Key));
-        ReloadKeysCommand = new RelayCommand(() => { var keys = service.Config.Hotkeys; for (int i = 0; i < 4; i++) Shortcuts[i].Replace(keys[i]); OverlayShortcut.Replace(service.Config.OverlayHotkey); });
+        ApplyKeysCommand = new RelayCommand(ApplyKeys);
+        ReloadKeysCommand = new RelayCommand(LoadSavedKeys);
+        RestoreDefaultKeysCommand = new RelayCommand(RestoreDefaultKeys);
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
         ClearNoticeCommand = new RelayCommand(() => service.Notify("", false));
         CalibrateCommand = new AsyncRelayCommand(calibrate, () => !service.Busy);
@@ -134,6 +154,23 @@ public sealed class MainViewModel : ObservableObject
         }
         PauseCommand.NotifyCanExecuteChanged(); ResumeCommand.NotifyCanExecuteChanged();
         RotateCommand.NotifyCanExecuteChanged(); CalibrateCommand.NotifyCanExecuteChanged();
+    }
+    void ApplyKeys()
+    {
+        if (Service.ApplyKeys(Shortcuts.Select(row => row.Key).ToArray(), OverlayShortcut.Key))
+            LoadSavedKeys();
+    }
+    void LoadSavedKeys()
+    {
+        var config = Service.Config;
+        for (int i = 0; i < Shortcuts.Count; i++) Shortcuts[i].LoadSaved(config.Hotkeys[i]);
+        OverlayShortcut.LoadSaved(config.OverlayHotkey);
+    }
+    void RestoreDefaultKeys()
+    {
+        var defaults = new AppConfig();
+        for (int i = 0; i < Shortcuts.Count; i++) Shortcuts[i].Replace(defaults.Hotkeys[i]);
+        OverlayShortcut.Replace(defaults.OverlayHotkey);
     }
     void ReloadSensor()
     {
