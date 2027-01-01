@@ -45,6 +45,13 @@ public sealed class MainViewModel : ObservableObject
     public IRelayCommand CalibrateOverlayCommand { get; }
     public IRelayCommand ResetOverlayCalibrationCommand { get; }
     public string OverlayCalibrationText => $"表示用の基準角度: {Service.Config.OverlayReferenceAngle:F1}°（自動回転の校正とは独立）";
+    readonly Func<DateTime> clock;
+    SensorSnapshot? angleComparisonReference;
+    const string UnrecordedAngleComparison = "角度比較: 未記録";
+    string angleComparisonText = UnrecordedAngleComparison;
+    public string AngleComparisonText { get => angleComparisonText; private set => SetProperty(ref angleComparisonText, value); }
+    public IRelayCommand CaptureAngleComparisonCommand { get; }
+    public IRelayCommand ClearAngleComparisonCommand { get; }
     public ObservableCollection<string> Ports { get; } = [];
     MonitorOption? selected;
     string? selectedPath;
@@ -82,14 +89,20 @@ public sealed class MainViewModel : ObservableObject
     public IRelayCommand ClearNoticeCommand { get; }
     public IAsyncRelayCommand CalibrateCommand { get; }
     public IRelayCommand IdentifyCommand { get; }
-    internal MainViewModel(DesktopService service, Func<Task> calibrate, Func<ShortcutViewModel, Task> edit, Action identify)
+    internal MainViewModel(DesktopService service, Func<Task> calibrate, Func<ShortcutViewModel, Task> edit, Action identify,
+        Func<DateTime>? clock = null)
     {
         Service = service;
+        this.clock = clock ?? (() => DateTime.UtcNow);
         Layout = new LayoutViewModel(service);
         OverlayShortcut = new("数値表示", service.Config.OverlayHotkey, edit);
         ToggleOverlayCommand = new RelayCommand(service.ToggleOverlay, () => !service.Busy);
         CalibrateOverlayCommand = new RelayCommand(service.CalibrateOverlay, () => service.CanCalibrateOverlay);
         ResetOverlayCalibrationCommand = new RelayCommand(service.ResetOverlayCalibration, () => !service.Busy);
+        CaptureAngleComparisonCommand = new RelayCommand(CaptureAngleComparison,
+            () => !service.Busy && IsComparisonSample(service.Sample, this.clock()));
+        ClearAngleComparisonCommand = new RelayCommand(ClearAngleComparison,
+            () => !service.Busy && angleComparisonReference is not null);
         PauseCommand = new RelayCommand(service.TogglePause, () => !service.Busy && AutoEnabled);
         ResumeCommand = new RelayCommand(service.Resume, () => !service.Busy && AutoEnabled);
         RotateCommand = new RelayCommand<string>(s => { if (int.TryParse(s, out int direction)) service.Rotate(SelectedMonitor?.Identity, direction); },
@@ -119,10 +132,12 @@ public sealed class MainViewModel : ObservableObject
         SetProperty(ref autoEnabled, config.AutoRotateEnabled, nameof(AutoEnabled));
         if (paused != config.AutoRotatePaused) { paused = config.AutoRotatePaused; OnPropertyChanged(nameof(PauseText)); }
         Status = Service.Status;
-        bool fresh = sample.IsFresh(DateTime.UtcNow);
+        DateTime now = clock();
+        bool fresh = sample.IsFresh(now);
         Connection = fresh ? $"{sample.Port} 接続済み" : sample.Connection;
         Target = string.IsNullOrEmpty(config.SensorMonitorDevicePath) ? "自動回転の対象: 未設定・再校正が必要" : $"自動回転の対象: {config.SensorMonitorFriendlyName} / {config.SensorDeviceName}";
         Diagnostics = fresh ? $"{sample.Angle:F1}° / {sample.PacketsPerSecond:F1} Hz" : "有効なセンサー値がありません";
+        UpdateAngleComparison(sample, fresh && !string.IsNullOrWhiteSpace(sample.Port));
         Notice = Service.Notice; IsError = Service.IsError;
         var incoming = Service.Monitors;
         if (!Monitors.Select(m => m.Identity).SequenceEqual(incoming))
@@ -155,4 +170,50 @@ public sealed class MainViewModel : ObservableObject
         Service.RestartSensor(); Service.Notify("接続・動作設定を保存しました。", false);
     }
     internal static bool ValidNumber(double value, int min, int max) => double.IsFinite(value) && value >= min && value <= max && value == Math.Truncate(value);
+
+    static bool IsComparisonSample(SensorSnapshot sample, DateTime now) =>
+        sample.IsFresh(now) && !string.IsNullOrWhiteSpace(sample.Port);
+
+    void CaptureAngleComparison()
+    {
+        if (Service.Busy) return;
+        var sample = Service.Sample;
+        bool valid = IsComparisonSample(sample, clock());
+        if (valid) angleComparisonReference = sample;
+        UpdateAngleComparison(sample, valid);
+    }
+
+    void ClearAngleComparison()
+    {
+        if (Service.Busy || angleComparisonReference is null) return;
+        angleComparisonReference = null;
+        AngleComparisonText = UnrecordedAngleComparison;
+        ClearAngleComparisonCommand.NotifyCanExecuteChanged();
+    }
+
+    void UpdateAngleComparison(SensorSnapshot sample, bool valid)
+    {
+        if (angleComparisonReference is { } reference && valid && reference.ConnectionId == sample.ConnectionId &&
+            string.Equals(reference.Port, sample.Port, StringComparison.OrdinalIgnoreCase))
+        {
+            double recorded = reference.Angle!.Value;
+            double difference = OrientationDetector.NormalizeSigned(sample.Angle!.Value % 360d - recorded % 360d);
+            // Remove floating-point noise before choosing the half-turn endpoint and rounding the display.
+            const int comparisonPrecision = 12;
+            difference = Math.Round(difference, comparisonPrecision);
+            if (difference == 180d) difference = -180d;
+            double differenceDisplay = Math.Round(difference, 1, MidpointRounding.AwayFromZero);
+            double recordedDisplay = Math.Round(OrientationDetector.Normalize(recorded), comparisonPrecision);
+            recordedDisplay = Math.Round(recordedDisplay, 1, MidpointRounding.AwayFromZero) % 360d;
+            AngleComparisonText = FormattableString.Invariant(
+                $"記録角度: {recordedDisplay:F1}°\n記録との差: {differenceDisplay:+0.0;−0.0;0.0}°");
+        }
+        else
+        {
+            angleComparisonReference = null;
+            AngleComparisonText = UnrecordedAngleComparison;
+        }
+        CaptureAngleComparisonCommand.NotifyCanExecuteChanged();
+        ClearAngleComparisonCommand.NotifyCanExecuteChanged();
+    }
 }
