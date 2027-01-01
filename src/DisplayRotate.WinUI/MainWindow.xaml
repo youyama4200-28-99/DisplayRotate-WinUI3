@@ -59,6 +59,14 @@
         <Button Content="接続・動作設定を適用" Command="{Binding ApplySensorCommand}" Style="{StaticResource AccentButtonStyle}"/>
         <Button Content="編集を取り消す" Command="{Binding ReloadSensorCommand}"/>
         <TextBlock Text="{Binding Diagnostics}" TextWrapping="Wrap"/>
+        <StackPanel Spacing="8">
+         <TextBlock Text="センサー角度の比較" FontWeight="SemiBold"/>
+         <TextBlock Text="表示の0°を保ったまま角度差を確認でき、接続が切れると記録は消えます。" TextWrapping="Wrap"/>
+         <TextBlock Text="自動回転が無効の場合は、［センサー数値を最前面に表示］を開いて受信を開始してください。" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding AngleComparisonText}" TextWrapping="Wrap"/>
+         <Button Content="現在の角度を記録" Command="{Binding CaptureAngleComparisonCommand}" MinHeight="40"/>
+         <Button Content="記録をクリア" Command="{Binding ClearAngleComparisonCommand}" MinHeight="40"/>
+        </StackPanel>
        </StackPanel>
       </Expander>
      </StackPanel>
